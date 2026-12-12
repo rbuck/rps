@@ -1,0 +1,86 @@
+use clap::{Arg, ArgMatches, Command};
+use pkg::{PackageCoordinate, PackageId, PublicationRequest, Version};
+use std::error::Error;
+
+pub(super) fn configure(command: Command) -> Command {
+    command
+        .subcommand(Command::new("update").about("Refresh repository indexes"))
+        .subcommand(Command::new("search").about("Search the package catalog")
+            .arg(Arg::new("query").required(true)))
+        .subcommand(Command::new("show").about("Show available package publications")
+            .arg(Arg::new("package").required(true)))
+        .subcommand(Command::new("resolve").about("Resolve a package and its dependencies")
+            .arg(Arg::new("package").required(true)))
+}
+
+fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
+    let (name, version) = match value.split_once('@') {
+        Some((name, version)) => (name, Some(Version::parse(version)?)),
+        None => (value, None),
+    };
+    if name.is_empty() {
+        return Err("missing package name".into());
+    }
+    let id = PackageId(name.into());
+    Ok(match version {
+        Some(version) => PublicationRequest::Exact(PackageCoordinate { id, version }),
+        None => PublicationRequest::Latest(id),
+    })
+}
+
+pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
+    let state = super::consumer_state::State::open(operation == "update")?;
+    let mut manager = state.manager;
+    match operation {
+        "update" => {
+            let report = manager.update(super::consumer_state::utc_now()?)?;
+            super::consumer_state::save_indexes(&state.directory, manager.indexes())?;
+            for result in &report.sources {
+                println!("{} {}: {:?}", result.source.uri, result.source.distribution, result.outcome);
+            }
+            println!("{} packages available", manager.catalog().len());
+            return Ok(u8::from(report.has_failures()));
+        }
+        "search" => {
+            for id in manager.search(args.get_one::<String>("query").ok_or("missing query")?) {
+                println!("{}", id.0);
+            }
+        }
+        "show" => {
+            let value = args.get_one::<String>("package").ok_or("missing package")?;
+            let request = request(value)?;
+            let (id, version) = match &request {
+                PublicationRequest::Latest(id) => (id, None),
+                PublicationRequest::Exact(coordinate) => (&coordinate.id, Some(&coordinate.version)),
+                PublicationRequest::Qualified(_) => unreachable!(),
+            };
+            let mut found = false;
+            for entry in manager.catalog().candidates(id) {
+                let p = entry.publication();
+                if version.is_some_and(|v| v != &p.coordinate.version) {
+                    continue;
+                }
+                found = true;
+                println!("Package: {}\nVersion: {}\nDescription: {}\nLicense: {}", p.coordinate.id.0, p.coordinate.version, p.description, p.license);
+                println!("Repository: {}\nDistribution: {}\nIndex: {:?}", entry.source().uri, entry.source().distribution, entry.freshness());
+                println!("Categories: {}\nKeywords: {}", p.categories.join(", "), p.keywords.join(", "));
+                for (id, version) in &p.dependencies {
+                    println!("Depends: {}@{}", id.0, version);
+                }
+                println!();
+            }
+            if !found {
+                return Err(format!("package not found: {value}").into());
+            }
+        }
+        "resolve" => {
+            let request = request(args.get_one::<String>("package").ok_or("missing package")?)?;
+            let closure = manager.resolve(&[request])?;
+            for entry in closure.publications() {
+                println!("{}@{}  {} {}", entry.coordinate().id.0, entry.coordinate().version, entry.source().uri, entry.source().distribution);
+            }
+        }
+        _ => return Err("unknown consumer command".into()),
+    }
+    Ok(0)
+}

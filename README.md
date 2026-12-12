@@ -139,3 +139,35 @@ RPS has no dependency on the calculator engine or linker. Applications own persi
 ### License
 
 RPS is open-source software licensed under the **[MIT License](LICENSE)**. Distributed programs retain their own applicable licenses.
+
+### Consuming a repository (CLI-01)
+
+Create `~/.rps/sources.toml` with the repositories to search:
+
+```toml
+schema_version = "1.0.0"
+
+[[repositories]]
+uri = "https://rbuck.github.io/rpn-programs/"
+distributions = ["stable"]
+```
+
+```sh
+rps update
+rps search photography
+rps show exposure-value
+rps resolve exposure-value@1.0.0
+```
+
+`show` lists available publications (optionally restricted to an exact version).
+`resolve` selects a dependency closure using the library's existing resolution
+rules. Without a version, it selects the latest eligible version. Queries use
+persisted indexes without network access. `update` saves successful and stale
+indexes even when some sources fail, and returns a nonzero status on refresh
+failures. Index documents are stored by fingerprint under `~/.rps/indexes/`,
+with `inventory.toml` identifying the active snapshot. Old documents are retained.
+
+This increment assumes a single writer and a POSIX `date` command for UTC
+refresh timestamps. Archive acquisition and retained-package inventory
+persistence are not yet exposed by the CLI. An existing archive inventory is
+rejected rather than ignored.

@@ -112,6 +112,41 @@ keywords = ["Power law"]
     run(&publish, true);
     let index = temp.0.join("repository/dists/stable/Packages.toml");
     let original = fs::read(&index).unwrap();
+    #[cfg(unix)]
+    {
+        // Exercise separate CLI processes against the same persisted Sources list.
+        let consumer_home = Directory::new();
+        let config = consumer_home.0.join(".rps");
+        fs::create_dir(&config).unwrap();
+        fs::write(config.join("sources.toml"), format!(
+            "schema_version = \"1.0.0\"\n[[repositories]]\nuri = \"{}\"\ndistributions = [\"stable\"]\n", uri
+        )).unwrap();
+        run_with_home(&["update"], true, &consumer_home.0);
+        let consumer = |args: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_rps"))
+                .env("HOME", &consumer_home.0)
+                .env("USERPROFILE", &consumer_home.0)
+                .args(args).output().unwrap()
+        };
+        let output = consumer(&["search", "Power law"]);
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "demo");
+        let output = consumer(&["show", "demo@1.0.0"]);
+        assert!(output.status.success());
+        assert!(String::from_utf8(output.stdout).unwrap().contains("License: MIT"));
+        // Remove the remote index temporarily: resolve must use persisted metadata.
+        fs::remove_file(&index).unwrap();
+        let output = consumer(&["resolve", "demo@1.0.0"]);
+        assert!(output.status.success());
+        assert!(String::from_utf8(output.stdout).unwrap().contains("demo@1.0.0"));
+        assert!(!consumer(&["resolve", "demo@9.0.0"]).status.success());
+        assert!(!consumer(&["resolve", "missing"]).status.success());
+        assert!(!consumer(&["update"]).status.success());
+        assert!(consumer(&["resolve", "demo"]).status.success());
+        fs::write(&index, &original).unwrap();
+        run_with_home(&["update"], true, &consumer_home.0);
+
+    }
     let repository = temp.0.join("repository");
     for relative in [
         "index.html",

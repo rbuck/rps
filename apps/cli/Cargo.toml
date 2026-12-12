@@ -8,3 +8,4 @@ license.workspace = true
 [dependencies]
 pkg.workspace = true
 clap = { workspace = true, features = ["env"] }
+toml.workspace = true
