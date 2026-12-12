@@ -70,9 +70,16 @@ pub fn initialize(uri: &Url, distribution: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Validate package contents and the publisher's category vocabulary.
+pub fn validate(input: &Path) -> Result<Artifact, Box<dyn Error>> {
+    let artifact = Artifact::build(input)?;
+    super::categories::validate(&artifact.inspect().package.spec)?;
+    Ok(artifact)
+}
+
 /// Build an archive in an existing output directory, without overwriting different bytes.
 pub fn pack(input: &Path, output: &Path) -> Result<PathBuf, Box<dyn Error>> {
-    let artifact = Artifact::build(input)?;
+    let artifact = validate(input)?;
     let path = output.join(artifact.filename());
     retain(&path, &artifact)?;
     Ok(path)
@@ -89,7 +96,7 @@ fn retain(path: &Path, artifact: &Artifact) -> Result<(), Box<dyn Error>> {
 /// Publish to an initialized filesystem distribution. Artifact precedes index commit.
 /// A failed index commit may leave an unreferenced immutable artifact.
 pub fn publish(input: &Path, uri: &Url, distribution: &str) -> Result<Publication, Box<dyn Error>> {
-    let artifact = Artifact::build(input)?;
+    let artifact = validate(input)?;
     let spec = &artifact.inspect().package.spec;
     let publication = Publication {
         coordinate: spec.coordinate.clone(),

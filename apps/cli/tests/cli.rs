@@ -34,7 +34,14 @@ impl Drop for Directory {
     }
 }
 fn run(args: &[&str], success: bool) {
+    let home = Directory::new();
+    run_with_home(args, success, &home.0);
+}
+
+fn run_with_home(args: &[&str], success: bool, home: &std::path::Path) {
     let output = Command::new(env!("CARGO_BIN_EXE_rps"))
+        .env("HOME", home)
+        .env("USERPROFILE", home)
         .args(args)
         .output()
         .unwrap();
@@ -62,7 +69,7 @@ this = "A"
 [metadata]
 description = "Example"
 license = "MIT"
-categories = ["Mathematics"]
+categories = ["mathematics"]
 keywords = ["Power law"]
 "#,
     )
@@ -162,4 +169,45 @@ keywords = ["Power law"]
         .unwrap();
     assert_eq!(report.outcomes.len(), 1);
     assert!(manager.prepare_local(&report.closure).is_ok());
+}
+
+#[test]
+fn publisher_category_policy() {
+    let temp = Directory::new();
+    let home = Directory::new();
+    let input = temp.0.join("source");
+    fs::create_dir(&input).unwrap();
+    fs::write(input.join("program.rpn"), "LBL A\nRTN\n").unwrap();
+    fs::write(input.join("README.md"), "Example").unwrap();
+    fs::write(input.join("LICENSE"), "MIT").unwrap();
+    fs::write(input.join("manifest.toml"), r#"schema_version = "1.0.0"
+[package]
+name = "demo"
+version = "1.0.0"
+[exports]
+this = "A"
+[metadata]
+description = "Example"
+license = "MIT"
+categories = ["optics"]
+"#).unwrap();
+    let source = input.to_str().unwrap();
+    let output = temp.0.to_str().unwrap();
+    let uri = Url::from_directory_path(temp.0.join("repository")).unwrap();
+    let validate = ["validate", source];
+    let pack = ["pack", source, "--output", output];
+    let publish = ["publish", source, "--repository", uri.as_str(), "--distribution", "stable"];
+    run(&["repository", "init", uri.as_str(), "--distribution", "stable"], true);
+    for args in [&validate[..], &pack[..], &publish[..]] {
+        run_with_home(args, false, &home.0);
+    }
+    fs::create_dir(home.0.join(".rps")).unwrap();
+    let config = home.0.join(".rps/keywords.toml");
+    fs::write(&config, "categories = ['optics']\n").unwrap();
+    for args in [&validate[..], &pack[..], &publish[..]] {
+        run_with_home(args, true, &home.0);
+    }
+    fs::write(&config, "invalid TOML!").unwrap();
+    run_with_home(&validate, false, &home.0);
+    run_with_home(&["inspect", temp.0.join("demo_1.0.0.tar.gz").to_str().unwrap()], true, &home.0);
 }

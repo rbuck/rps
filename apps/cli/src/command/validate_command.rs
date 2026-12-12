@@ -1,5 +1,5 @@
 use clap::{ArgMatches, Command};
-use pkg::package::artifact::Artifact;
+use pkg::publisher;
 use std::{error::Error, path::PathBuf};
 
 pub(super) fn command() -> Command {
@@ -9,7 +9,7 @@ pub(super) fn command() -> Command {
 }
 
 pub(super) fn run(args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
-    let artifact = Artifact::build(
+    let artifact = publisher::validate(
         args.get_one::<PathBuf>("directory")
             .ok_or("missing directory")?,
     )?;
