@@ -168,11 +168,8 @@ fn discovery_metadata_round_trips() {
     let publication = index.publications().next().unwrap();
     assert_eq!(publication.categories, vec!["Mathematics"]);
     assert_eq!(publication.keywords, vec!["Power law"]);
-    let round_trip = RepositoryIndex::from_publications(
-        source.clone(),
-        index.publications().cloned(),
-    )
-    .unwrap();
+    let round_trip =
+        RepositoryIndex::from_publications(source.clone(), index.publications().cloned()).unwrap();
     assert_eq!(round_trip.publications().next(), Some(publication));
     for key in ["categories", "keywords"] {
         for value in ["'math'", "[1]", "['']", "['  ']"] {

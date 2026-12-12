@@ -180,7 +180,9 @@ fn publisher_category_policy() {
     fs::write(input.join("program.rpn"), "LBL A\nRTN\n").unwrap();
     fs::write(input.join("README.md"), "Example").unwrap();
     fs::write(input.join("LICENSE"), "MIT").unwrap();
-    fs::write(input.join("manifest.toml"), r#"schema_version = "1.0.0"
+    fs::write(
+        input.join("manifest.toml"),
+        r#"schema_version = "1.0.0"
 [package]
 name = "demo"
 version = "1.0.0"
@@ -190,14 +192,32 @@ this = "A"
 description = "Example"
 license = "MIT"
 categories = ["optics"]
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     let source = input.to_str().unwrap();
     let output = temp.0.to_str().unwrap();
     let uri = Url::from_directory_path(temp.0.join("repository")).unwrap();
     let validate = ["validate", source];
     let pack = ["pack", source, "--output", output];
-    let publish = ["publish", source, "--repository", uri.as_str(), "--distribution", "stable"];
-    run(&["repository", "init", uri.as_str(), "--distribution", "stable"], true);
+    let publish = [
+        "publish",
+        source,
+        "--repository",
+        uri.as_str(),
+        "--distribution",
+        "stable",
+    ];
+    run(
+        &[
+            "repository",
+            "init",
+            uri.as_str(),
+            "--distribution",
+            "stable",
+        ],
+        true,
+    );
     for args in [&validate[..], &pack[..], &publish[..]] {
         run_with_home(args, false, &home.0);
     }
@@ -209,5 +229,12 @@ categories = ["optics"]
     }
     fs::write(&config, "invalid TOML!").unwrap();
     run_with_home(&validate, false, &home.0);
-    run_with_home(&["inspect", temp.0.join("demo_1.0.0.tar.gz").to_str().unwrap()], true, &home.0);
+    run_with_home(
+        &[
+            "inspect",
+            temp.0.join("demo_1.0.0.tar.gz").to_str().unwrap(),
+        ],
+        true,
+        &home.0,
+    );
 }
