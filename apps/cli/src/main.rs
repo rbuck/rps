@@ -24,7 +24,8 @@ fn main() -> ExitCode {
     match command::handle(&matches) {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
-            eprintln!("rps: {err}");
+            let operation = matches.subcommand_name().unwrap_or("command");
+            eprintln!("rps: {operation}: {err}");
             let mut source = err.source();
             while let Some(cause) = source {
                 eprintln!("  Caused by: {cause}");

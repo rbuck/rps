@@ -1,3 +1,5 @@
+use super::error::context;
+use std::error::Error;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -7,7 +9,11 @@ use std::{
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-pub(super) fn directory(path: &Path) -> io::Result<()> {
+pub(super) fn directory(path: &Path) -> Result<(), Box<dyn Error>> {
+    directory_inner(path).map_err(|e| context(e, format!("create or inspect directory: {}", path.display())))
+}
+
+fn directory_inner(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => Ok(()),
         Ok(_) => Err(io::Error::other("expected directory, not symlink")),
@@ -16,7 +22,11 @@ pub(super) fn directory(path: &Path) -> io::Result<()> {
     }
 }
 
-pub(super) fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+pub(super) fn read(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, Box<dyn Error>> {
+    read_inner(path, limit).map_err(|e| context(e, format!("read file: {}", path.display())))
+}
+
+fn read_inner(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_file() => {}
         Ok(_) => return Err(io::Error::other("expected regular file")),
@@ -34,7 +44,11 @@ pub(super) fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 }
 
 // Single writer; publish complete files, never partially written indexes.
-pub(super) fn write(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
+pub(super) fn write(path: &Path, bytes: &[u8], replace: bool) -> Result<(), Box<dyn Error>> {
+    write_inner(path, bytes, replace).map_err(|e| context(e, format!("write file: {}", path.display())))
+}
+
+fn write_inner(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("missing parent"))?;

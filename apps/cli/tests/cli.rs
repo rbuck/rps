@@ -112,8 +112,37 @@ keywords = ["Power law"]
     run(&publish, true);
     let index = temp.0.join("repository/dists/stable/Packages.toml");
     let original = fs::read(&index).unwrap();
+    let repository = temp.0.join("repository");
+    for relative in ["index.html", "dists/index.html", "dists/stable/index.html", "pool/index.html"] {
+        fs::write(repository.join(relative), "<html>Repository</html>").unwrap();
+    }
+    let unexpected = repository.join("dists/unexpected.txt");
+    fs::write(&unexpected, "unexpected").unwrap();
+    let home = Directory::new();
+    let output = Command::new(env!("CARGO_BIN_EXE_rps"))
+        .env("HOME", &home.0)
+        .env("USERPROFILE", &home.0)
+        .args(publish)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("rps: publish: unexpected distribution entry"), "{stderr}");
+    assert!(stderr.contains(unexpected.to_str().unwrap()), "{stderr}");
+    assert_eq!(fs::read(&index).unwrap(), original);
+    fs::remove_file(unexpected).unwrap();
+    #[cfg(unix)]
+    {
+        let html = repository.join("dists/index.html");
+        fs::remove_file(&html).unwrap();
+        std::os::unix::fs::symlink(repository.join("index.html"), &html).unwrap();
+        run(&publish, false);
+        fs::remove_file(&html).unwrap();
+        fs::write(html, "<html>Repository</html>").unwrap();
+    }
     run(&publish, true);
     assert_eq!(fs::read(&index).unwrap(), original);
+    assert_eq!(fs::read_to_string(repository.join("dists/index.html")).unwrap(), "<html>Repository</html>");
     run(
         &[
             "repository",

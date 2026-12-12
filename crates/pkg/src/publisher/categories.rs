@@ -46,7 +46,10 @@ fn vocabulary(path: &Path) -> Result<BTreeSet<String>, Box<dyn Error>> {
 
 pub(super) fn validate(spec: &PackageSpec) -> Result<(), Box<dyn Error>> {
     let home = std::env::home_dir().ok_or("cannot determine home directory")?;
-    let allowed = vocabulary(&home.join(".rps/keywords.toml"))?;
+    let path = home.join(".rps/keywords.toml");
+    let allowed = vocabulary(&path).map_err(|e| {
+        super::error::context(e, format!("read category vocabulary: {}", path.display()))
+    })?;
     for category in spec.categories() {
         if !allowed.contains(category) {
             return Err(format!("unknown category: {category}").into());
