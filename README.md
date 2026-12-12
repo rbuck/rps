@@ -25,7 +25,7 @@ Decades of RPN programming knowledge are scattered across manuals, books, websit
 * **Dependency resolution (library)** — Semantic versions, exact dependencies, multi-root resolution and conflict detection.
 * **Acquisition and storage (library)** — Memory, filesystem and HTTPS resource adapters, SHA-256 integrity checks and local inventory maintenance.
 
-The current CLI exposes publication commands only. Catalog search, acquisition and maintenance are available through the Rust library; calculator installation, linking and execution are outside RPS.
+The CLI exposes publication, catalog search and package acquisition commands. Additional maintenance is available through the Rust library; calculator installation, linking and execution are outside RPS.
 
 ---
 
@@ -140,7 +140,7 @@ RPS has no dependency on the calculator engine or linker. Applications own persi
 
 RPS is open-source software licensed under the **[MIT License](LICENSE)**. Distributed programs retain their own applicable licenses.
 
-### Consuming a repository (CLI-01)
+### Consuming a repository
 
 Create `~/.rps/sources.toml` with the repositories to search:
 
@@ -157,6 +157,8 @@ rps update
 rps search photography
 rps show exposure-value
 rps resolve exposure-value@1.0.0
+rps get exposure-value@1.0.0
+rps list
 ```
 
 `show` lists available publications (optionally restricted to an exact version).
@@ -168,6 +170,11 @@ failures. Index documents are stored by fingerprint under `~/.rps/indexes/`,
 with `inventory.toml` identifying the active snapshot. Old documents are retained.
 
 This increment assumes a single writer and a POSIX `date` command for UTC
-refresh timestamps. Archive acquisition and retained-package inventory
-persistence are not yet exposed by the CLI. An existing archive inventory is
-rejected rather than ignored.
+refresh timestamps. `get` resolves against the persisted catalog and retains
+verified archives for the entire dependency closure. Already retained verified
+archives are reused without contacting the repository. `list` reports retained
+publication identities, including repository and distribution. The application
+persists their integrity and provenance in `~/.rps/archives/inventory.toml`,
+including successful acquisitions preceding a partial failure. Unreferenced
+archives are not inferred to be retained packages. A catalog is still required
+for `get`; local-only resolution is a separate library operation.

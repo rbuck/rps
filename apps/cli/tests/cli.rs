@@ -134,6 +134,25 @@ keywords = ["Power law"]
         let output = consumer(&["show", "demo@1.0.0"]);
         assert!(output.status.success());
         assert!(String::from_utf8(output.stdout).unwrap().contains("License: MIT"));
+        let output = consumer(&["list"]);
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        let output = consumer(&["get", "demo@1.0.0"]);
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Acquired"));
+        assert!(config.join("archives/inventory.toml").is_file());
+        let output = consumer(&["list"]);
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("demo@1.0.0"));
+        let pool = temp.0.join("repository/pool");
+        let offline_pool = temp.0.join("offline-pool");
+        fs::rename(&pool, &offline_pool).unwrap();
+        let output = consumer(&["get", "demo"]);
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Reused"));
+        fs::rename(&offline_pool, &pool).unwrap();
+        assert!(!consumer(&["get", "missing"]).status.success());
+        assert!(consumer(&["list"]).status.success());
         // Remove the remote index temporarily: resolve must use persisted metadata.
         fs::remove_file(&index).unwrap();
         let output = consumer(&["resolve", "demo@1.0.0"]);

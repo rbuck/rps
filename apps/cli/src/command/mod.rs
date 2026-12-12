@@ -1,6 +1,7 @@
 use clap::{Arg, ArgMatches, Command, value_parser};
 use std::{error::Error, path::PathBuf};
 
+mod archive_inventory;
 mod consumer_command;
 mod consumer_state;
 mod inspect_command;
@@ -25,7 +26,7 @@ pub fn handle(matches: &ArgMatches) -> Result<u8, Box<dyn Error>> {
         Some(("inspect", args)) => inspect_command::run(args),
         Some(("publish", args)) => publish_command::run(args),
         Some(("repository", args)) => repository_command::run(args),
-        Some((operation @ ("update" | "search" | "show" | "resolve"), args)) => {
+        Some((operation @ ("update" | "search" | "show" | "resolve" | "get" | "list"), args)) => {
             consumer_command::run(operation, args)
         }
         _ => Err("missing command".into()),

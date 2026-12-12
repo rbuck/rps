@@ -2,7 +2,7 @@ use pkg::{
     PackageManager, SourcesList,
     package::SourceId,
     repository::{SourcesSnapshot, acquisition::{AcquisitionDispatcher, FileAcquirer, HttpsAcquirer}, index::{IndexInventory, IndexSet, IndexSnapshot}},
-    store::{PackageStore, StoreInventory},
+    store::PackageStore,
 };
 use std::{collections::BTreeMap, error::Error, fs, io::{ErrorKind, Write}, path::{Path, PathBuf}, process::Command};
 use toml::value::Datetime;
@@ -13,7 +13,7 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn open(update: bool) -> Result<Self, Box<dyn Error>> {
+    pub(super) fn open(acquire: bool) -> Result<Self, Box<dyn Error>> {
         let directory = PathBuf::from(std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))
             .ok_or("home directory unavailable")?).join(".rps");
@@ -21,14 +21,10 @@ impl State {
             &fs::read_to_string(directory.join("sources.toml"))?,
         )?)?;
         let indexes = restore_indexes(&directory, &sources)?;
-        // CLI-01 does not acquire archives or own a retained-package inventory yet.
-        // Refuse to ignore an existing inventory until CLI-02 can restore its evidence.
-        if directory.join("archives/inventory.toml").try_exists()? {
-            return Err("retained package inventory requires CLI-02 support".into());
-        }
-        let store = PackageStore::open(directory.join("archives"), StoreInventory::default())?;
+        let inventory = super::archive_inventory::restore(&directory)?;
+        let store = PackageStore::open(directory.join("archives"), inventory)?;
         let mut acquisition = AcquisitionDispatcher::default();
-        if update {
+        if acquire {
             acquisition.register("file", FileAcquirer)?;
             acquisition.register("https", HttpsAcquirer::new(Default::default())?)?;
         }
@@ -82,7 +78,7 @@ pub(super) fn save_indexes(directory: &Path, indexes: &IndexSet) -> Result<(), B
     Ok(())
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
+pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
     let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
     let result = (|| -> std::io::Result<()> {

@@ -11,6 +11,9 @@ pub(super) fn configure(command: Command) -> Command {
             .arg(Arg::new("package").required(true)))
         .subcommand(Command::new("resolve").about("Resolve a package and its dependencies")
             .arg(Arg::new("package").required(true)))
+        .subcommand(Command::new("get").about("Acquire and retain a package and its dependencies")
+            .arg(Arg::new("package").required(true)))
+        .subcommand(Command::new("list").about("List locally retained packages"))
 }
 
 fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
@@ -29,7 +32,7 @@ fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
 }
 
 pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
-    let state = super::consumer_state::State::open(operation == "update")?;
+    let state = super::consumer_state::State::open(matches!(operation, "update" | "get"))?;
     let mut manager = state.manager;
     match operation {
         "update" => {
@@ -78,6 +81,23 @@ pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Erro
             let closure = manager.resolve(&[request])?;
             for entry in closure.publications() {
                 println!("{}@{}  {} {}", entry.coordinate().id.0, entry.coordinate().version, entry.source().uri, entry.source().distribution);
+            }
+        }
+        "get" => {
+            let request = request(args.get_one::<String>("package").ok_or("missing package")?)?;
+            let result = manager.get(&[request]);
+            // Acquisition may partially succeed. Persist all retained evidence before
+            // reporting the acquisition error to the caller.
+            super::archive_inventory::save(&state.directory, &manager.store().snapshot())?;
+            let report = result?;
+            for (entry, outcome) in report.outcomes {
+                println!("{}@{}  {} {}: {:?}", entry.coordinate.id.0, entry.coordinate.version, entry.source.uri, entry.source.distribution, outcome);
+            }
+        }
+        "list" => {
+            for entry in manager.list() {
+                let coordinate = &entry.coordinate;
+                println!("{}@{}  {} {}", coordinate.coordinate.id.0, coordinate.coordinate.version, coordinate.source.uri, coordinate.source.distribution);
             }
         }
         _ => return Err("unknown consumer command".into()),

@@ -9,3 +9,4 @@ license.workspace = true
 pkg.workspace = true
 clap = { workspace = true, features = ["env"] }
 toml.workspace = true
+serde.workspace = true
