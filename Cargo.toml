@@ -1,0 +1,27 @@
+[workspace]
+members = ["apps/cli", "crates/pkg"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+
+[workspace.dependencies]
+# Internal dependencies
+pkg = { path = "crates/pkg" }
+
+# External project dependencies
+hp15c-isa = { path = "../hp15c-isa", version = "0.3.0" }
+
+# Third-party dependencies
+clap = "4"
+flate2 = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+tar = "0.4"
+toml = "0.8"
+url = { version = "2", features = ["serde"] }

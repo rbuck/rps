@@ -1,0 +1,36 @@
+name: Security scans
+
+on:
+  workflow_call:
+
+concurrency:
+  cancel-in-progress: true
+  group: security-${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rps
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/hp15c-isa
+          ref: 0.3.0
+          path: hp15c-isa
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install security tools
+        run: |
+          cargo install --locked cargo-audit
+          cargo install --locked cargo-deny
+      - name: Audit vulnerabilities
+        run: cargo audit
+      - name: Check dependency policy
+        run: cargo deny check

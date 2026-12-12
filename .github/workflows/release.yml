@@ -1,0 +1,122 @@
+name: Release packaging
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: release-${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rps
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/hp15c-isa
+          ref: 0.3.0
+          path: hp15c-isa
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify tag matches package version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          package_version="$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "rps") | .version')"
+          if [[ "$tag_version" != "$package_version" ]]; then
+            echo "Tag v$tag_version does not match rps version $package_version" >&2
+            exit 1
+          fi
+
+  build:
+    needs: [ci, validate]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rps
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rps
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/hp15c-isa
+          ref: 0.3.0
+          path: hp15c-isa
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: rps
+          key: ${{ matrix.target }}
+      - name: Build RPS
+        run: cargo build --release --locked -p rps --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rps-${{ matrix.target }}
+          path: rps/target/${{ matrix.target }}/release/rps
+          if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rps-*
+          path: bins
+      - name: Assemble release packages
+        run: |
+          mkdir -p dist
+          for target in \
+            aarch64-apple-darwin \
+            x86_64-apple-darwin \
+            x86_64-unknown-linux-gnu; do
+            stage="stage/${target}"
+            mkdir -p "$stage/rps/bin"
+            install -m 644 LICENSE "$stage/rps/LICENSE"
+            install -m 755 "bins/rps-${target}/rps" "$stage/rps/bin/rps"
+            tar -C "$stage" -czf "dist/rps-${target}.tar.gz" rps
+          done
+          (cd dist && sha256sum rps-*.tar.gz > SHA256SUMS.txt)
+      - name: Smoke test Linux package
+        run: |
+          smoke=$(mktemp -d)
+          trap 'rm -rf "$smoke"' EXIT
+          tar -xzf dist/rps-x86_64-unknown-linux-gnu.tar.gz -C "$smoke"
+          "$smoke/rps/bin/rps" --help
+          test "$("$smoke/rps/bin/rps" --version | awk '{print $NF}')" = "${GITHUB_REF_NAME#v}"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          --repo "$GITHUB_REPOSITORY"
+          dist/*.tar.gz dist/SHA256SUMS.txt
+          --verify-tag --generate-notes

@@ -1,0 +1,19 @@
+[package]
+name = "pkg"
+description = "Package metadata, acquisition and dependency resolution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+hp15c-isa.workspace = true
+
+flate2.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tar.workspace = true
+toml.workspace = true
+url.workspace = true

@@ -1,0 +1,161 @@
+use pkg::{
+    PackageId, PackageManager, PublicationRequest, RepositorySpec, SourcesList, Url,
+    repository::acquisition::{AcquisitionDispatcher, FileAcquirer},
+    store::{PackageStore, StoreInventory},
+};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+struct Directory(PathBuf);
+impl Directory {
+    fn new() -> Self {
+        loop {
+            let path = std::env::temp_dir().join(format!(
+                "cpm-cli-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("{e}"),
+            }
+        }
+    }
+}
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn run(args: &[&str], success: bool) {
+    let output = Command::new(env!("CARGO_BIN_EXE_rps"))
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.success(),
+        success,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn publish_and_consume() {
+    let temp = Directory::new();
+    let input = temp.0.join("source");
+    fs::create_dir(&input).unwrap();
+    fs::write(
+        input.join("manifest.toml"),
+        r#"schema_version = "1.0.0"
+[package]
+name = "demo"
+version = "1.0.0"
+[exports]
+this = "A"
+[metadata]
+description = "Example"
+license = "MIT"
+"#,
+    )
+    .unwrap();
+    fs::write(input.join("program.rpn"), "LBL A\nRTN\n").unwrap();
+    fs::write(input.join("README.md"), "Example").unwrap();
+    fs::write(input.join("LICENSE"), "MIT").unwrap();
+    let uri = Url::from_directory_path(temp.0.join("repository")).unwrap();
+    let input_str = input.to_str().unwrap();
+    run(&["validate", input_str], true);
+    run(
+        &["pack", input_str, "--output", temp.0.to_str().unwrap()],
+        true,
+    );
+    run(
+        &[
+            "inspect",
+            temp.0.join("demo_1.0.0.tar.gz").to_str().unwrap(),
+        ],
+        true,
+    );
+    run(
+        &[
+            "repository",
+            "init",
+            uri.as_str(),
+            "--distribution",
+            "stable",
+        ],
+        true,
+    );
+    let publish = [
+        "publish",
+        input_str,
+        "--repository",
+        uri.as_str(),
+        "--distribution",
+        "stable",
+    ];
+    run(&publish, true);
+    let index = temp.0.join("repository/dists/stable/Packages.toml");
+    let original = fs::read(&index).unwrap();
+    run(&publish, true);
+    assert_eq!(fs::read(&index).unwrap(), original);
+    run(
+        &[
+            "repository",
+            "init",
+            uri.as_str(),
+            "--distribution",
+            "experimental",
+        ],
+        true,
+    );
+    run(
+        &[
+            "publish",
+            input_str,
+            "--repository",
+            uri.as_str(),
+            "--distribution",
+            "experimental",
+        ],
+        true,
+    );
+    fs::write(input.join("README.md"), "Changed").unwrap();
+    run(&publish, false);
+    assert_eq!(fs::read(&index).unwrap(), original);
+    let mut sources = SourcesList::new();
+    sources
+        .add_repository(RepositorySpec {
+            uri,
+            distributions: vec!["stable".into()],
+        })
+        .unwrap();
+    let mut acquisition = AcquisitionDispatcher::default();
+    acquisition.register("file", FileAcquirer).unwrap();
+    let store = temp.0.join("archives");
+    fs::create_dir(&store).unwrap();
+    let mut manager = PackageManager::new(
+        sources,
+        PackageStore::open(&store, StoreInventory::default()).unwrap(),
+        acquisition,
+    )
+    .unwrap();
+    assert_eq!(
+        manager
+            .update("2026-12-11T10:00:00Z".parse().unwrap())
+            .unwrap()
+            .updated_count(),
+        1
+    );
+    let report = manager
+        .get(&[PublicationRequest::Latest(PackageId("demo".into()))])
+        .unwrap();
+    assert_eq!(report.outcomes.len(), 1);
+    assert!(manager.prepare_local(&report.closure).is_ok());
+}

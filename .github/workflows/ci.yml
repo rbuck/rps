@@ -1,0 +1,70 @@
+name: Continuous integration
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+
+concurrency:
+  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  msrv-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rps
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/hp15c-isa
+          ref: 0.3.0
+          path: hp15c-isa
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - run: cargo check --workspace --locked --all-targets
+
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rps
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/hp15c-isa
+          ref: 0.3.0
+          path: hp15c-isa
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy, llvm-tools-preview
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: rps
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Static analysis
+        run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+      - name: Install coverage tool
+        run: cargo install --locked cargo-llvm-cov
+      - name: Test workspace and generate coverage report
+        run: cargo llvm-cov --workspace --locked --html --fail-under-lines 80 -- --test-threads=1
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-coverage
+          path: rps/target/llvm-cov/html/
+          if-no-files-found: error
+
+  security:
+    uses: ./.github/workflows/security.yml
