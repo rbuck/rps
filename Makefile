@@ -29,6 +29,11 @@ build:
 test:
 	@exec cargo test --workspace --locked
 
+#:help: install | Installs the binary to the cargo bin directory
+.PHONY: install
+install:
+	@exec cargo install --path apps/cli --locked --force
+
 #:help: check   | Checks the code formatting
 .PHONY: check
 check:
