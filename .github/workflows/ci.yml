@@ -59,7 +59,9 @@ jobs:
       - name: Static analysis
         run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
       - name: Install coverage tool
-        run: cargo install --locked cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
       - name: Test workspace and generate coverage report
         run: cargo llvm-cov --workspace --locked --html --fail-under-lines 80 -- --test-threads=1
       - name: Upload coverage report

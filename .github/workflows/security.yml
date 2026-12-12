@@ -30,9 +30,9 @@ jobs:
           path: hp15c-isa
       - uses: dtolnay/rust-toolchain@stable
       - name: Install security tools
-        run: |
-          cargo install --locked cargo-audit
-          cargo install --locked cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
       - name: Audit vulnerabilities
         run: cargo audit
       - name: Check dependency policy
