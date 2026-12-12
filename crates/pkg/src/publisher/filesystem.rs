@@ -10,7 +10,12 @@ use std::{
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn directory(path: &Path) -> Result<(), Box<dyn Error>> {
-    directory_inner(path).map_err(|e| context(e, format!("create or inspect directory: {}", path.display())))
+    directory_inner(path).map_err(|e| {
+        context(
+            e,
+            format!("create or inspect directory: {}", path.display()),
+        )
+    })
 }
 
 fn directory_inner(path: &Path) -> io::Result<()> {
@@ -45,7 +50,8 @@ fn read_inner(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 
 // Single writer; publish complete files, never partially written indexes.
 pub(super) fn write(path: &Path, bytes: &[u8], replace: bool) -> Result<(), Box<dyn Error>> {
-    write_inner(path, bytes, replace).map_err(|e| context(e, format!("write file: {}", path.display())))
+    write_inner(path, bytes, replace)
+        .map_err(|e| context(e, format!("write file: {}", path.display())))
 }
 
 fn write_inner(path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {

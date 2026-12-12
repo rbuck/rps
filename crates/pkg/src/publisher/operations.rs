@@ -19,7 +19,8 @@ use std::{
 };
 
 fn location(uri: &Url, distribution: &str) -> Result<(SourceId, PathBuf, PathBuf), Box<dyn Error>> {
-    let uri = normalize_uri(uri).map_err(|e| context(e, format!("invalid repository URI: {uri}")))?;
+    let uri =
+        normalize_uri(uri).map_err(|e| context(e, format!("invalid repository URI: {uri}")))?;
     let root = uri
         .to_file_path()
         .map_err(|_| format!("publication requires a file:// repository: {uri}"))?;
@@ -27,9 +28,13 @@ fn location(uri: &Url, distribution: &str) -> Result<(SourceId, PathBuf, PathBuf
         uri,
         distribution: distribution.into(),
     };
-    let index = index_uri(&source).map_err(|e| {
-        context(e, format!("invalid distribution {distribution:?} in {}", source.uri))
-    })?
+    let index = index_uri(&source)
+        .map_err(|e| {
+            context(
+                e,
+                format!("invalid distribution {distribution:?} in {}", source.uri),
+            )
+        })?
         .to_file_path()
         .map_err(|_| format!("invalid index path for {distribution:?} in {}", source.uri))?;
     Ok((source, root, index))
@@ -44,7 +49,10 @@ fn indexes(source: &SourceId, root: &Path) -> Result<Vec<RepositoryIndex>, Box<d
         let entry = entry.map_err(|e| context(e, format!("read entry in {}", dists.display())))?;
         let entry_path = entry.path();
         let kind = entry.file_type().map_err(|e| {
-            context(e, format!("inspect distribution entry: {}", entry_path.display()))
+            context(
+                e,
+                format!("inspect distribution entry: {}", entry_path.display()),
+            )
         })?;
         if entry.file_name() == "index.html" && kind.is_file() {
             continue;
@@ -62,9 +70,10 @@ fn indexes(source: &SourceId, root: &Path) -> Result<Vec<RepositoryIndex>, Box<d
         let (source, _, path) = location(&source.uri, &distribution)?;
         let bytes = read(&path, MAX_INDEX)?
             .ok_or_else(|| format!("missing distribution index: {}", path.display()))?;
-        result.push(RepositoryIndex::parse(source, bytes).map_err(|e| {
-            context(e, format!("parse distribution index: {}", path.display()))
-        })?);
+        result
+            .push(RepositoryIndex::parse(source, bytes).map_err(|e| {
+                context(e, format!("parse distribution index: {}", path.display()))
+            })?);
     }
     if !validate_consistency(result.iter()) {
         return Err(format!("conflicting repository indexes in {}", dists.display()).into());
@@ -150,7 +159,12 @@ pub fn publish(input: &Path, uri: &Url, distribution: &str) -> Result<Publicatio
     let (source, root, path) = location(uri, distribution)?;
     for dir in [&root, &root.join("pool"), &root.join("dists")] {
         if !fs::symlink_metadata(dir)
-            .map_err(|e| context(e, format!("inspect repository directory: {}", dir.display())))?
+            .map_err(|e| {
+                context(
+                    e,
+                    format!("inspect repository directory: {}", dir.display()),
+                )
+            })?
             .is_dir()
         {
             return Err(format!("expected repository directory: {}", dir.display()).into());
@@ -166,7 +180,12 @@ pub fn publish(input: &Path, uri: &Url, distribution: &str) -> Result<Publicatio
             .get(&publication.coordinate)
             .is_some_and(|p| p != &publication)
         {
-            return Err(format!("immutable publication conflict: {} in {}", artifact.filename(), index.source().distribution).into());
+            return Err(format!(
+                "immutable publication conflict: {} in {}",
+                artifact.filename(),
+                index.source().distribution
+            )
+            .into());
         }
     }
     let already = target.get(&publication.coordinate).is_some();

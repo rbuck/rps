@@ -113,7 +113,12 @@ keywords = ["Power law"]
     let index = temp.0.join("repository/dists/stable/Packages.toml");
     let original = fs::read(&index).unwrap();
     let repository = temp.0.join("repository");
-    for relative in ["index.html", "dists/index.html", "dists/stable/index.html", "pool/index.html"] {
+    for relative in [
+        "index.html",
+        "dists/index.html",
+        "dists/stable/index.html",
+        "pool/index.html",
+    ] {
         fs::write(repository.join(relative), "<html>Repository</html>").unwrap();
     }
     let unexpected = repository.join("dists/unexpected.txt");
@@ -127,7 +132,10 @@ keywords = ["Power law"]
         .unwrap();
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("rps: publish: unexpected distribution entry"), "{stderr}");
+    assert!(
+        stderr.contains("rps: publish: unexpected distribution entry"),
+        "{stderr}"
+    );
     assert!(stderr.contains(unexpected.to_str().unwrap()), "{stderr}");
     assert_eq!(fs::read(&index).unwrap(), original);
     fs::remove_file(unexpected).unwrap();
@@ -142,7 +150,10 @@ keywords = ["Power law"]
     }
     run(&publish, true);
     assert_eq!(fs::read(&index).unwrap(), original);
-    assert_eq!(fs::read_to_string(repository.join("dists/index.html")).unwrap(), "<html>Repository</html>");
+    assert_eq!(
+        fs::read_to_string(repository.join("dists/index.html")).unwrap(),
+        "<html>Repository</html>"
+    );
     run(
         &[
             "repository",
