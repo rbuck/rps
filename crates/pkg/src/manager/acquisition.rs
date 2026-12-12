@@ -15,6 +15,14 @@ fn validate(package: &Package, selected: &ResolvedPublication) -> Result<(), Box
         .collect::<std::collections::BTreeMap<_, _>>();
     if package.spec.coordinate != publication.coordinate
         || dependencies != publication.dependencies
+        || !package
+            .spec
+            .categories()
+            .eq(publication.categories.iter().map(String::as_str))
+        || !package
+            .spec
+            .keywords()
+            .eq(publication.keywords.iter().map(String::as_str))
         || package
             .spec
             .metadata

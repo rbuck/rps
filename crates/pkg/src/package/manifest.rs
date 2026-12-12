@@ -89,6 +89,10 @@ fn label(token: &str, field: &str) -> Result<Label, Box<ManifestError>> {
     }
 }
 
+pub(crate) fn valid_tags<'a>(mut tags: impl Iterator<Item = &'a str>) -> bool {
+    tags.all(|tag| !tag.trim().is_empty())
+}
+
 impl PackageSpec {
     /// Parse package metadata independently of program contents.
     /// Dependencies must specify exact semantic versions.
@@ -139,6 +143,16 @@ impl PackageSpec {
                 .is_some_and(|authors| authors.iter().all(|a| a.as_str().is_some()))
         {
             return Err(invalid("metadata.authors"));
+        }
+        for key in ["categories", "keywords"] {
+            if let Some(value) = metadata.get(key)
+                && !value.as_array().is_some_and(|tags| {
+                    tags.iter().all(|tag| tag.as_str().is_some())
+                        && valid_tags(tags.iter().filter_map(Value::as_str))
+                })
+            {
+                return Err(invalid(&format!("metadata.{key}")));
+            }
         }
         let package = document
             .get("package")

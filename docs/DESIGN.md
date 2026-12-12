@@ -20,13 +20,13 @@ The CLI (`apps/cli`) uses Clap's builder API and delegates publication to the li
 
 ## Package contract
 
-Schema version `1.0.0` uses TOML metadata. Required fields are `package.name`, `package.version`, `metadata.description`, `metadata.license` and at least one `exports` entry. Names begin with an ASCII letter and contain ASCII letters, digits, hyphens, underscores or periods. Versions are semantic versions. `package.relocatable` defaults to true. Optional `dependencies` specify exact versions; `imports` map native labels to declared dependency names. `exports` maps symbol names to native labels. Optional documentation metadata must refer to `README.md`; authors may be an array of strings.
+Schema version `1.0.0` uses TOML metadata. Required fields are `package.name`, `package.version`, `metadata.description`, `metadata.license` and at least one `exports` entry. Names begin with an ASCII letter and contain ASCII letters, digits, hyphens, underscores or periods. Versions are semantic versions. `package.relocatable` defaults to true. Optional `dependencies` specify exact versions; `imports` map native labels to declared dependency names. `exports` maps symbol names to native labels. Optional documentation metadata must refer to `README.md`; authors may be an array of strings. Optional `metadata.categories` and `metadata.keywords` are arrays of nonblank strings; omitted arrays are empty. Order and spelling are preserved.
 
 A package archive contains exactly the four authored files under a package-name directory: `manifest.toml`, `program.rpn`, `README.md`, `LICENSE`. Archive construction normalizes timestamps, ownership and permissions. The reader enforces archive and file limits; SHA-256 and size identify the retained bytes. Package validation does not establish mathematical correctness, legal permission to distribute, or native program validity.
 
 ## Repository contract
 
-A repository URI identifies a root with `dists/<distribution>/Packages.toml` indexes and a shared `pool/<name>_<version>.tar.gz`. Index schema `1.0.0` records coordinates, description, license, exact dependencies, canonical filename, size and SHA-256. A publication is qualified by repository URI and distribution as well as package coordinate.
+A repository URI identifies a root with `dists/<distribution>/Packages.toml` indexes and a shared `pool/<name>_<version>.tar.gz`. Index schema `1.0.0` records coordinates, description, license, optional categories and keywords, exact dependencies, canonical filename, size and SHA-256. A publication is qualified by repository URI and distribution as well as package coordinate.
 
 Within a repository, a coordinate identifies immutable content across distributions. Independent repositories may publish different bytes for the same coordinate. The publisher requires a single writer, retains identical archives idempotently, rejects conflicting bytes and writes the archive before the index. Failed publication can leave an unreferenced archive. Deployment and Git operations are outside the publisher.
 
@@ -45,3 +45,5 @@ The primordial `rpn-programs` repository is an ordinary consumer of released RPS
 ## Historical design record
 
 The [original package-management design](../crates/pkg/README.md) is retained for historical context. It predates the independent RPS workspace and several implemented milestones; its old crate names, bridge integration proposals and implementation status are not current authority. This document describes the current boundaries and distinguishes future integration from implemented functionality.
+
+Catalog search matches package names, descriptions, categories and keywords by case-insensitive substring. Publication metadata must match the archive, including both discovery arrays. Empty arrays are omitted from serialized indexes. Older indexes without these fields remain readable; older strict index readers cannot read enriched indexes.

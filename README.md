@@ -63,6 +63,8 @@ this = "A"
 [metadata]
 description = "Square the value in X"
 license = "MIT"
+categories = ["mathematics"]
+keywords = ["square", "power"]
 ```
 
 The corresponding `program.rpn`:

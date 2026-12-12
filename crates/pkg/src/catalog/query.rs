@@ -21,11 +21,11 @@ impl PackageCatalog {
             .filter(move |(id, versions)| {
                 id.0.to_lowercase().contains(&query)
                     || versions.values().flatten().any(|entry| {
-                        entry
-                            .publication()
-                            .description
-                            .to_lowercase()
-                            .contains(&query)
+                        let publication = entry.publication();
+                        std::iter::once(&publication.description)
+                            .chain(&publication.categories)
+                            .chain(&publication.keywords)
+                            .any(|value| value.to_lowercase().contains(&query))
                     })
             })
             .map(|(id, _)| id)

@@ -4,7 +4,7 @@ use crate::{
     package::{
         SourceId,
         artifact::{ArtifactIntegrity, MAX_ARCHIVE, artifact_filename},
-        valid_name,
+        valid_name, valid_tags,
     },
     repository::{artifact_uri, index_uri, normalize_uri},
 };
@@ -24,6 +24,10 @@ struct Record {
     name: String,
     version: String,
     description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    categories: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    keywords: Vec<String>,
     license: String,
     filename: String,
     size: u64,
@@ -85,6 +89,14 @@ impl RepositoryIndex {
             if record.description.trim().is_empty() || record.license.trim().is_empty() {
                 return Err(bad("metadata"));
             }
+            for (field, tags) in [
+                ("categories", &record.categories),
+                ("keywords", &record.keywords),
+            ] {
+                if !valid_tags(tags.iter().map(String::as_str)) {
+                    return Err(bad(field));
+                }
+            }
             if record.filename != format!("pool/{}", artifact_filename(&coordinate))
                 || artifact_uri(&source.uri, &record.filename).is_err()
             {
@@ -115,6 +127,8 @@ impl RepositoryIndex {
             let publication = Publication {
                 coordinate: coordinate.clone(),
                 description: record.description,
+                categories: record.categories,
+                keywords: record.keywords,
                 license: record.license,
                 dependencies,
                 filename: record.filename,
@@ -152,6 +166,8 @@ impl RepositoryIndex {
                     name: p.coordinate.id.0,
                     version: p.coordinate.version.to_string(),
                     description: p.description,
+                    categories: p.categories,
+                    keywords: p.keywords,
                     license: p.license,
                     filename: p.filename,
                     size: p.integrity.size,

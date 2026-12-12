@@ -62,6 +62,8 @@ this = "A"
 [metadata]
 description = "Example"
 license = "MIT"
+categories = ["Mathematics"]
+keywords = ["Power law"]
 "#,
     )
     .unwrap();
@@ -153,6 +155,8 @@ license = "MIT"
             .updated_count(),
         1
     );
+    assert_eq!(manager.search(" MATHEMATICS ").count(), 1);
+    assert_eq!(manager.search("power LAW").count(), 1);
     let report = manager
         .get(&[PublicationRequest::Latest(PackageId("demo".into()))])
         .unwrap();

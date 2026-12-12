@@ -11,6 +11,8 @@ use toml::value::Datetime;
 pub struct Publication {
     pub coordinate: PackageCoordinate,
     pub description: String,
+    pub categories: Vec<String>,
+    pub keywords: Vec<String>,
     pub license: String,
     pub dependencies: BTreeMap<PackageId, Version>,
     pub filename: String,

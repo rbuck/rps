@@ -154,3 +154,29 @@ fn snapshot_rejects_modified_bytes_independently() {
     assert!(restored.get(&ids[1]).unwrap().index().is_some());
     assert_ne!(index_filename(&ids[0]), index_filename(&ids[1]));
 }
+
+#[test]
+fn discovery_metadata_round_trips() {
+    let source = config().sources().next().unwrap();
+    let parse = |text: &str| RepositoryIndex::parse(source.clone(), text.as_bytes().to_vec());
+    let old = parse(&document('a')).unwrap();
+    let publication = old.publications().next().unwrap();
+    assert!(publication.categories.is_empty());
+    assert!(publication.keywords.is_empty());
+    let text = document('a') + "categories = ['Mathematics']\nkeywords = ['Power law']\n";
+    let index = parse(&text).unwrap();
+    let publication = index.publications().next().unwrap();
+    assert_eq!(publication.categories, vec!["Mathematics"]);
+    assert_eq!(publication.keywords, vec!["Power law"]);
+    let round_trip = RepositoryIndex::from_publications(
+        source.clone(),
+        index.publications().cloned(),
+    )
+    .unwrap();
+    assert_eq!(round_trip.publications().next(), Some(publication));
+    for key in ["categories", "keywords"] {
+        for value in ["'math'", "[1]", "['']", "['  ']"] {
+            assert!(parse(&(document('a') + &format!("{key} = {value}\n"))).is_err());
+        }
+    }
+}

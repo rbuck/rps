@@ -182,3 +182,26 @@ fn rejects_non_table_metadata() {
         ManifestError::InvalidField(field) if field == "metadata"
     ));
 }
+
+#[test]
+fn discovery_metadata_is_optional_and_validated() {
+    let spec = PackageSpec::parse(MANIFEST).unwrap();
+    assert_eq!(spec.categories().count(), 0);
+    assert_eq!(spec.keywords().count(), 0);
+    for key in ["categories", "keywords"] {
+        for value in ["[]", "['Mathematics', 'Power law']"] {
+            let manifest = MANIFEST.replace("[exports]", &format!("{key} = {value}\n[exports]"));
+            let spec = PackageSpec::parse(&manifest).unwrap();
+            let tags: Vec<_> = if key == "categories" {
+                spec.categories().collect()
+            } else {
+                spec.keywords().collect()
+            };
+            assert_eq!(tags.len(), if value == "[]" { 0 } else { 2 });
+        }
+        for value in ["'math'", "[1]", "['']", "['  ']"] {
+            let manifest = MANIFEST.replace("[exports]", &format!("{key} = {value}\n[exports]"));
+            assert!(PackageSpec::parse(&manifest).is_err());
+        }
+    }
+}

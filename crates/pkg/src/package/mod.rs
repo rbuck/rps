@@ -8,4 +8,4 @@ pub use types::{
     SymbolReference, Version,
 };
 
-pub(crate) use manifest::valid_name;
+pub(crate) use manifest::{valid_name, valid_tags};

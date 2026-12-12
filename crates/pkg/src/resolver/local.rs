@@ -72,6 +72,8 @@ pub(crate) fn resolve_local_excluding(
                 .and_then(toml::Value::as_str)
                 .ok_or_else(invalid)?
                 .to_owned();
+            let categories = package.spec.categories().map(str::to_owned).collect();
+            let keywords = package.spec.keywords().map(str::to_owned).collect();
             let coordinate = package.spec.coordinate;
             let filename = format!(
                 "pool/{}",
@@ -88,6 +90,8 @@ pub(crate) fn resolve_local_excluding(
                 publication: Publication {
                     coordinate,
                     description,
+                    categories,
+                    keywords,
                     license,
                     dependencies,
                     filename,

@@ -93,6 +93,8 @@ pub fn publish(input: &Path, uri: &Url, distribution: &str) -> Result<Publicatio
     let spec = &artifact.inspect().package.spec;
     let publication = Publication {
         coordinate: spec.coordinate.clone(),
+        categories: spec.categories().map(str::to_owned).collect(),
+        keywords: spec.keywords().map(str::to_owned).collect(),
         description: spec
             .metadata
             .get("description")

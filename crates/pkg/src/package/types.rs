@@ -24,6 +24,25 @@ pub struct PackageSpec {
     pub exports: BTreeMap<String, Label>,
 }
 
+impl PackageSpec {
+    pub fn categories(&self) -> impl Iterator<Item = &str> + use<'_> {
+        self.metadata_tags("categories")
+    }
+
+    pub fn keywords(&self) -> impl Iterator<Item = &str> + use<'_> {
+        self.metadata_tags("keywords")
+    }
+
+    fn metadata_tags(&self, key: &str) -> impl Iterator<Item = &str> + use<'_> {
+        self.metadata
+            .get(key)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Package {
     pub spec: PackageSpec,
