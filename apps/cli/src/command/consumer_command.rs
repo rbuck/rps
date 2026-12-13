@@ -1,5 +1,8 @@
-use clap::{Arg, ArgMatches, Command};
-use pkg::{PackageCoordinate, PackageId, PublicationRequest, Version};
+use clap::{Arg, ArgAction, ArgMatches, Command};
+use pkg::{
+    PackageCoordinate, PackageId, PublicationRequest, RemovePolicy, RemoveRequest, RemoveTarget,
+    Version,
+};
 use std::error::Error;
 
 pub(super) fn configure(command: Command) -> Command {
@@ -18,6 +21,33 @@ pub(super) fn configure(command: Command) -> Command {
             .arg(Arg::new("package").required(true)))
         .subcommand(Command::new("check").about("Check all retained packages and dependencies"))
         .subcommand(Command::new("repair").about("Repair damaged retained package artifacts"))
+        .subcommand(
+            Command::new("remove")
+                .about("Remove a retained package")
+                .arg(Arg::new("package").required(true))
+                .arg(
+                    Arg::new("force")
+                        .long("force")
+                        .action(ArgAction::SetTrue)
+                        .help("Allow removal even when retained packages depend on the target"),
+                ),
+        )
+        .subcommand(
+            Command::new("purge")
+                .about("Purge retained archive data")
+                .arg(
+                    Arg::new("archives")
+                        .long("archives")
+                        .action(ArgAction::SetTrue)
+                        .help("Remove all retained package associations and their unreferenced archives"),
+                )
+                .arg(
+                    Arg::new("orphans")
+                        .long("orphans")
+                        .action(ArgAction::SetTrue)
+                        .help("Remove unreferenced archive files only"),
+                ),
+        )
 }
 
 fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
@@ -57,7 +87,9 @@ pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Erro
             }
         }
         "show" => {
-            let value = args.get_one::<String>("package").ok_or("missing package")?;
+            let value = args
+                .get_one::<String>("package")
+                .ok_or("missing package")?;
             let request = request(value)?;
             let (id, version) = match &request {
                 PublicationRequest::Latest(id) => (id, None),
@@ -175,6 +207,86 @@ pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Erro
                     }
                 }
                 return Ok(1);
+            }
+        }
+        "remove" => {
+            let value = args
+                .get_one::<String>("package")
+                .ok_or("missing package")?;
+            let request = request(value)?;
+            let target = match request {
+                PublicationRequest::Latest(id) => RemoveTarget::Package(id),
+                PublicationRequest::Exact(coordinate) => RemoveTarget::Coordinate(coordinate),
+                PublicationRequest::Qualified(coordinate) => RemoveTarget::Qualified(coordinate),
+            };
+            let policy = if args.get_flag("force") {
+                RemovePolicy::Force
+            } else {
+                RemovePolicy::ProtectDependents
+            };
+            let receipt = manager.remove(&RemoveRequest {
+                targets: vec![target],
+                policy,
+            })?;
+            let removed = receipt
+                .packages()
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "{}@{}  {} {}",
+                        entry.coordinate.coordinate.id.0,
+                        entry.coordinate.coordinate.version,
+                        entry.coordinate.source.uri,
+                        entry.coordinate.source.distribution,
+                    )
+                })
+                .collect::<Vec<_>>();
+            if let Err(error) = super::archive_inventory::save(
+                &state.directory,
+                &manager.store().snapshot(),
+            ) {
+                if let Err(rollback) = manager.abort_removal(receipt) {
+                    return Err(format!(
+                        "could not persist removal inventory ({error}); rollback also failed ({rollback})"
+                    ).into());
+                }
+                return Err(error);
+            }
+            manager.finalize_removal(receipt)?;
+            for package in &removed {
+                println!("Removed {package}");
+            }
+            return Ok(0);
+        }
+        "purge" => {
+            let archives = args.get_flag("archives");
+            let orphans = args.get_flag("orphans");
+            if archives == orphans {
+                return Err("specify exactly one of --archives or --orphans".into());
+            }
+            if archives {
+                let receipt = manager.purge_archives()?;
+                let count = receipt.packages().len();
+                if let Err(error) = super::archive_inventory::save(
+                    &state.directory,
+                    &manager.store().snapshot(),
+                ) {
+                    if let Err(rollback) = manager.abort_removal(receipt) {
+                        return Err(format!(
+                            "could not persist archive inventory ({error}); rollback also failed ({rollback})"
+                        ).into());
+                    }
+                    return Err(error);
+                }
+                manager.finalize_removal(receipt)?;
+                let removed = manager.purge_orphans()?;
+                println!(
+                    "Removed {count} retained package associations and {} orphan archives.",
+                    removed.len()
+                );
+            } else {
+                let removed = manager.purge_orphans()?;
+                println!("Removed {} orphan archives.", removed.len());
             }
         }
         "repair" => {

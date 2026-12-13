@@ -28,7 +28,10 @@ pub fn handle(matches: &ArgMatches) -> Result<u8, Box<dyn Error>> {
         Some(("publish", args)) => publish_command::run(args),
         Some(("repository", args)) => repository_command::run(args),
         Some((
-            operation @ ("update" | "search" | "show" | "resolve" | "get" | "list" | "verify" | "check" | "repair"),
+            operation @ (
+                "update" | "search" | "show" | "resolve" | "get" | "list" | "verify" | "check"
+                | "repair" | "remove" | "purge"
+            ),
             args,
         )) => consumer_command::run(operation, args),
         _ => Err("missing command".into()),

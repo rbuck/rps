@@ -193,6 +193,36 @@ keywords = ["Power law"]
         assert!(consumer(&["check"]).status.success());
         assert_ne!(fs::read(&archive).unwrap(), b"damaged archive");
         assert_eq!(fs::read(&archive).unwrap(), original_archive);
+
+        let output = consumer(&["remove", "demo"]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Removed demo@1.0.0"));
+        assert!(consumer(&["list"]).stdout.is_empty());
+        assert!(!archive.exists());
+
+        let output = consumer(&["get", "demo@1.0.0"]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let output = consumer(&["purge", "--archives"]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert!(consumer(&["list"]).stdout.is_empty());
+        let inventory = fs::read_to_string(config.join("archives/inventory.toml")).unwrap();
+        assert!(!inventory.contains("[[packages]]"));
+
+        let archives = config.join("archives");
+        let orphan = archives.join(format!("demo_1.0.0_{}.tar.gz", "0".repeat(64)));
+        fs::write(&orphan, b"orphan").unwrap();
+        let unrelated = archives.join("notes.tar.gz");
+        fs::write(&unrelated, b"keep").unwrap();
+        assert!(!consumer(&["purge"]).status.success());
+        assert!(!consumer(&["purge", "--archives", "--orphans"]).status.success());
+        let output = consumer(&["purge", "--orphans"]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert!(!orphan.exists());
+        assert!(unrelated.exists());
     }
     let repository = temp.0.join("repository");
     for relative in [
