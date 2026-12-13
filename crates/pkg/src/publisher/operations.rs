@@ -103,17 +103,24 @@ pub fn initialize(uri: &Url, distribution: &str) -> Result<(), Box<dyn Error>> {
 }
 
 /// Validate package contents and the publisher's category vocabulary.
-pub fn validate(input: &Path) -> Result<Artifact, Box<dyn Error>> {
+pub fn validate(
+    input: &Path,
+    vocabulary: &super::CategoryVocabulary,
+) -> Result<Artifact, Box<dyn Error>> {
     let artifact = Artifact::build(input)
         .map_err(|e| context(e, format!("build package: {}", input.display())))?;
-    super::categories::validate(&artifact.inspect().package.spec)
+    vocabulary.validate(&artifact.inspect().package.spec)
         .map_err(|e| context(e, format!("validate categories: {}", input.display())))?;
     Ok(artifact)
 }
 
 /// Build an archive in an existing output directory, without overwriting different bytes.
-pub fn pack(input: &Path, output: &Path) -> Result<PathBuf, Box<dyn Error>> {
-    let artifact = validate(input)?;
+pub fn pack(
+    input: &Path,
+    output: &Path,
+    vocabulary: &super::CategoryVocabulary,
+) -> Result<PathBuf, Box<dyn Error>> {
+    let artifact = validate(input, vocabulary)?;
     let path = output.join(artifact.filename());
     retain(&path, &artifact)?;
     Ok(path)
@@ -129,8 +136,13 @@ fn retain(path: &Path, artifact: &Artifact) -> Result<(), Box<dyn Error>> {
 
 /// Publish to an initialized filesystem distribution. Artifact precedes index commit.
 /// A failed index commit may leave an unreferenced immutable artifact.
-pub fn publish(input: &Path, uri: &Url, distribution: &str) -> Result<Publication, Box<dyn Error>> {
-    let artifact = validate(input)?;
+pub fn publish(
+    input: &Path,
+    uri: &Url,
+    distribution: &str,
+    vocabulary: &super::CategoryVocabulary,
+) -> Result<Publication, Box<dyn Error>> {
+    let artifact = validate(input, vocabulary)?;
     let spec = &artifact.inspect().package.spec;
     let publication = Publication {
         coordinate: spec.coordinate.clone(),

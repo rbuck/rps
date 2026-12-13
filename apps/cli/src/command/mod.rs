@@ -7,6 +7,7 @@ mod consumer_state;
 mod inspect_command;
 mod pack_command;
 mod publish_command;
+mod publisher_config;
 mod repository_command;
 mod validate_command;
 

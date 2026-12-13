@@ -1,59 +1,72 @@
 use crate::PackageSpec;
-use std::{collections::BTreeSet, error::Error, fs, io::ErrorKind, path::Path};
+use std::{collections::BTreeSet, error::Error};
 
-const DEFAULT_CATEGORIES: &[&str] = &[
-    "mathematics",
-    "statistics",
-    "finance",
-    "science",
-    "engineering",
-    "surveying",
-    "photography",
-    "navigation",
-    "games",
-    "utilities",
-];
-
-fn vocabulary(path: &Path) -> Result<BTreeSet<String>, Box<dyn Error>> {
-    let document = match fs::read_to_string(path) {
-        Ok(text) => text.parse::<toml::Table>()?,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Ok(DEFAULT_CATEGORIES.iter().map(|s| (*s).to_owned()).collect());
-        }
-        Err(error) => return Err(error.into()),
-    };
-    if document.len() != 1 {
-        return Err("expected only categories in vocabulary".into());
-    }
-    let entries = document
-        .get("categories")
-        .and_then(toml::Value::as_array)
-        .ok_or("expected categories array in vocabulary")?;
-    let mut result = BTreeSet::new();
-    for entry in entries {
-        let name = entry.as_str().ok_or("expected category string")?;
-        if name.is_empty()
-            || !name
-                .split('-')
-                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase()))
-            || !result.insert(name.to_owned())
-        {
-            return Err(format!("invalid or duplicate category: {name}").into());
-        }
-    }
-    Ok(result)
+/// Caller-supplied vocabulary used to validate package categories during publication.
+///
+/// The package library does not load, locate, or persist this vocabulary. Applications
+/// choose its source and pass the resulting value to publisher operations.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CategoryVocabulary {
+    categories: BTreeSet<String>,
 }
 
-pub(super) fn validate(spec: &PackageSpec) -> Result<(), Box<dyn Error>> {
-    let home = std::env::home_dir().ok_or("cannot determine home directory")?;
-    let path = home.join(".rps/keywords.toml");
-    let allowed = vocabulary(&path).map_err(|e| {
-        super::error::context(e, format!("read category vocabulary: {}", path.display()))
-    })?;
-    for category in spec.categories() {
-        if !allowed.contains(category) {
-            return Err(format!("unknown category: {category}").into());
+impl CategoryVocabulary {
+    /// Construct a vocabulary, rejecting malformed or duplicate category names.
+    pub fn new(
+        categories: impl IntoIterator<Item = String>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let mut validated = BTreeSet::new();
+        for name in categories {
+            if name.is_empty()
+                || !name.split('-').all(|part| {
+                    !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase())
+                })
+                || !validated.insert(name.clone())
+            {
+                return Err(format!("invalid or duplicate category: {name}").into());
+            }
+        }
+        Ok(Self { categories: validated })
+    }
+
+    /// Return the categories in deterministic lexical order.
+    pub fn categories(&self) -> impl Iterator<Item = &str> {
+        self.categories.iter().map(String::as_str)
+    }
+
+    pub(super) fn validate(&self, spec: &PackageSpec) -> Result<(), Box<dyn Error>> {
+        for category in spec.categories() {
+            if !self.categories.contains(category) {
+                return Err(format!("unknown category: {category}").into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CategoryVocabulary;
+
+    #[test]
+    fn accepts_valid_category_names() {
+        let vocabulary = CategoryVocabulary::new(vec!["photography".into(), "image-tools".into()])
+            .unwrap();
+        assert_eq!(
+            vocabulary.categories().collect::<Vec<_>>(),
+            vec!["image-tools", "photography"]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_and_duplicate_category_names() {
+        for categories in [
+            vec!["Photography".into()],
+            vec!["image--tools".into()],
+            vec!["image_tools".into()],
+            vec!["photography".into(), "photography".into()],
+        ] {
+            assert!(CategoryVocabulary::new(categories).is_err());
         }
     }
-    Ok(())
 }

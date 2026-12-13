@@ -16,10 +16,12 @@ pub(super) fn command() -> Command {
 }
 
 pub(super) fn run(args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
+    let vocabulary = super::publisher_config::category_vocabulary()?;
     let path = publisher::pack(
         args.get_one::<PathBuf>("directory")
             .ok_or("missing directory")?,
         args.get_one::<PathBuf>("output").ok_or("missing output")?,
+        &vocabulary,
     )?;
     println!("{}", path.display());
     Ok(0)

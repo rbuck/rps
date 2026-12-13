@@ -20,12 +20,14 @@ pub(super) fn run(args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
         args.get_one::<String>("repository")
             .ok_or("missing repository")?,
     )?;
+    let vocabulary = super::publisher_config::category_vocabulary()?;
     let publication = publisher::publish(
         args.get_one::<PathBuf>("directory")
             .ok_or("missing directory")?,
         &uri,
         args.get_one::<String>("distribution")
             .ok_or("missing distribution")?,
+        &vocabulary,
     )?;
     println!(
         "Published {}@{}",
