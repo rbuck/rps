@@ -14,6 +14,10 @@ pub(super) fn configure(command: Command) -> Command {
         .subcommand(Command::new("get").about("Acquire and retain a package and its dependencies")
             .arg(Arg::new("package").required(true)))
         .subcommand(Command::new("list").about("List locally retained packages"))
+        .subcommand(Command::new("verify").about("Verify retained package artifacts")
+            .arg(Arg::new("package").required(true)))
+        .subcommand(Command::new("check").about("Check all retained packages and dependencies"))
+        .subcommand(Command::new("repair").about("Repair damaged retained package artifacts"))
 }
 
 fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
@@ -32,7 +36,10 @@ fn request(value: &str) -> Result<PublicationRequest, Box<dyn Error>> {
 }
 
 pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Error>> {
-    let state = super::consumer_state::State::open(matches!(operation, "update" | "get"))?;
+    let state = super::consumer_state::State::open(matches!(
+        operation,
+        "update" | "get" | "repair"
+    ))?;
     let mut manager = state.manager;
     match operation {
         "update" => {
@@ -99,6 +106,103 @@ pub(super) fn run(operation: &str, args: &ArgMatches) -> Result<u8, Box<dyn Erro
                 let coordinate = &entry.coordinate;
                 println!("{}@{}  {} {}", coordinate.coordinate.id.0, coordinate.coordinate.version, coordinate.source.uri, coordinate.source.distribution);
             }
+        }
+        "verify" => {
+            let value = args
+                .get_one::<String>("package")
+                .ok_or("missing package")?;
+            let request = request(value)?;
+            let (id, version) = match &request {
+                PublicationRequest::Latest(id) => (id, None),
+                PublicationRequest::Exact(coordinate) => (&coordinate.id, Some(&coordinate.version)),
+                PublicationRequest::Qualified(_) => unreachable!(),
+            };
+            let coordinates: Vec<_> = manager
+                .list()
+                .filter(|entry| {
+                    &entry.coordinate.coordinate.id == id
+                        && version.is_none_or(|version| {
+                            &entry.coordinate.coordinate.version == version
+                        })
+                })
+                .map(|entry| entry.coordinate.clone())
+                .collect();
+            if coordinates.is_empty() {
+                return Err(format!("package is not retained: {value}").into());
+            }
+            let mut failed = false;
+            for coordinate in coordinates {
+                let label = format!(
+                    "{}@{}  {} {}",
+                    coordinate.coordinate.id.0,
+                    coordinate.coordinate.version,
+                    coordinate.source.uri,
+                    coordinate.source.distribution
+                );
+                match manager.verify(&coordinate) {
+                    Ok(()) => println!("{label}: Verified"),
+                    Err(error) => {
+                        eprintln!("{label}: Failed: {error}");
+                        failed = true;
+                    }
+                }
+            }
+            return Ok(u8::from(failed));
+        }
+        "check" => {
+            let issues = manager.check();
+            if issues.is_empty() {
+                println!("All retained packages and dependencies are healthy.");
+            } else {
+                for issue in issues {
+                    match issue {
+                        pkg::CheckIssue::Artifact(coordinate, error) => eprintln!(
+                            "{}@{}  {} {}: artifact verification failed: {}",
+                            coordinate.coordinate.id.0,
+                            coordinate.coordinate.version,
+                            coordinate.source.uri,
+                            coordinate.source.distribution,
+                            error
+                        ),
+                        pkg::CheckIssue::Dependency(coordinate, error) => eprintln!(
+                            "{}@{}  {} {}: dependency check failed: {}",
+                            coordinate.coordinate.id.0,
+                            coordinate.coordinate.version,
+                            coordinate.source.uri,
+                            coordinate.source.distribution,
+                            error
+                        ),
+                    }
+                }
+                return Ok(1);
+            }
+        }
+        "repair" => {
+            let report = manager.repair();
+            // Repair can succeed for some artifacts and fail for others. Persist the
+            // resulting store snapshot before reporting individual failures.
+            super::archive_inventory::save(&state.directory, &manager.store().snapshot())?;
+            let mut failed = false;
+            if report.outcomes.is_empty() {
+                println!("No damaged retained package artifacts found.");
+            }
+            for (coordinate, outcome) in report.outcomes {
+                let label = format!(
+                    "{}@{}  {} {}",
+                    coordinate.coordinate.id.0,
+                    coordinate.coordinate.version,
+                    coordinate.source.uri,
+                    coordinate.source.distribution
+                );
+                match outcome {
+                    Ok(outcome) => println!("{label}: {outcome:?}"),
+                    Err(error) => {
+                        eprintln!("{label}: Repair failed: {error}");
+                        failed = true;
+                    }
+                }
+            }
+            return Ok(u8::from(failed));
         }
         _ => return Err("unknown consumer command".into()),
     }

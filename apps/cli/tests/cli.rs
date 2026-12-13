@@ -165,6 +165,34 @@ keywords = ["Power law"]
         fs::write(&index, &original).unwrap();
         run_with_home(&["update"], true, &consumer_home.0);
 
+        let output = consumer(&["verify", "demo@1.0.0"]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Verified"));
+        assert!(consumer(&["check"]).status.success());
+
+        let archive = fs::read_dir(config.join("archives"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|extension| extension == "gz"))
+            .unwrap();
+        let original_archive = fs::read(&archive).unwrap();
+        fs::write(&archive, b"damaged archive").unwrap();
+        assert!(!consumer(&["verify", "demo@1.0.0"]).status.success());
+        let output = consumer(&["repair"]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Repaired"));
+        assert!(consumer(&["verify", "demo@1.0.0"]).status.success());
+        assert!(consumer(&["check"]).status.success());
+        assert_ne!(fs::read(&archive).unwrap(), b"damaged archive");
+        assert_eq!(fs::read(&archive).unwrap(), original_archive);
     }
     let repository = temp.0.join("repository");
     for relative in [
